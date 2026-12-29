@@ -1,0 +1,96 @@
+@#ifndef PARLAY_IO_H_
+#define PARLAY_IO_H_
+
+#include <cassert>
+#include <cctype>
+#include <cinttypes>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+
+#include <algorithm>
+#include <array>            // IWYU pragma: keep
+#include <iterator>
+#include <fstream>
+#include <string>
+#include <utility>
+
+#include "primitives.h"
+#include "sequence.h"
+#include "slice.h"
+
+
+// IWYU pragma: no_include <tuple>
+
+namespace parlay {
+
+// ----------------------------------------------------------------------------
+//                                  I/O
+// ----------------------------------------------------------------------------
+
+// Reads a character sequence from a file between the bytes [start, end) :
+//    if end is zero or larger than file, then returns full file
+//    if start past end of file then returns an empty string.
+// If null_terminate is true, a null terminator (an extra '0' character)
+// is be appended to the sequence.
+inline chars chars_from_file(const std::string& filename,
+           bool null_terminate=false, std::streamoff start=0, std::streamoff end=0) {
+  std::ifstream file (filename, std::ios::in | std::ios::binary | std::ios::ate);
+  assert(file.is_open());
+  auto length = static_cast<std::streamoff>(file.tellg());
+  start = (std::min)(start,length);
+  if (end == 0) end = length;
+  else end = (std::min)(end,length);
+  std::streamsize n = end - start;
+  file.seekg (start, std::ios::beg);
+  auto chars = chars::uninitialized(static_cast<size_t>(n) + null_terminate);
+  file.read (chars.data(), n);
+  file.close();
+  if (null_terminate) {
+    chars[static_cast<size_t>(n)] = 0;
+  }
+  return chars;
+}
+
+// Writes a character sequence to a stream
+inline void chars_to_stream(const chars& S, std::ostream& os) {
+  os.write(S.data(), static_cast<std::streamsize>(S.size()));
+}
+
+// Writes a character sequence to a file, returns 0 if successful
+inline void chars_to_file(const chars& S, const std::string& filename) {
+  std::ofstream file_stream (filename, std::ios::out | std::ios::binary);
+  assert(file_stream.is_open());
+  chars_to_stream(S, file_stream);
+}
+
+// Writes a character sequence to a stream
+inline std::ostream& operator<<(std::ostream& os, const chars& s) {
+  chars_to_stream(s, os);
+  return os;
+}
+
+}
+
+#include "internal/file_map.h"  // IWYU pragma: export
+
+namespace parlay {
+
+// ----------------------------------------------------------------------------
+//                                  Parsing
+// ----------------------------------------------------------------------------
+
+namespace internal {
+
+#ifdef _MSC_VER
+#pragma warning(push)
+#pragma warning(disable: 4146) // unary minus operator applied to unsigned type, result still unsigned
+#endif
+
+// Interpret a character sequence as an integral type Integer_.
+//
+// Faster than using std::stoi(std::string(...)) by a factor of
+// approximately 3-4 since it doesn't have to allocate a new string.
+template<typename Integer_, typename It_>
+Integer_ chars_to_int_t(slice<It_, It_> str) {
+  static_as

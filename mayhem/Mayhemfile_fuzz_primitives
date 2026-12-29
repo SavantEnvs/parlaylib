@@ -1,0 +1,9 @@
+project: savantenvs/parlaylib
+target: fuzz_primitives
+testsuite:
+  - https://$MAYHEM_DOMAIN/$MAYHEM_PROJECT/$MAYHEM_TARGET/testsuite.tar
+  - file://mayhem/fuzz_primitives/testsuite
+cmds:
+  - cmd: /mayhem/fuzz_primitives
+    libfuzzer: true
+    timeout: 10
